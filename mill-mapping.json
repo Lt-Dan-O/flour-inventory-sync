@@ -98,6 +98,69 @@
     "bc_variant_id": 74052,
     "sku": "636702787002"
   },
+  "231670G": {
+    "name": "Mockmill 100 Grain Mill",
+    "square_item_id": "4BJUKPFB4ER4BJUZ7CYYJW2P",
+    "square_variation_id": "FYJD3X7TXQOBWTUD4L6KUKNB",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69217,
+    "bc_variant_id": 74641,
+    "sku": "231670G"
+  },
+  "4260420630058": {
+    "name": "Mockmill 200 Grain Mill",
+    "square_item_id": "NFHDRCWJMHZP2BNZUW42TJ35",
+    "square_variation_id": "UTOCUMBLKCACKRK42BW367PJ",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69218,
+    "bc_variant_id": 74644,
+    "sku": "4260420630058"
+  },
+  "4260420630119": {
+    "name": "Mockmill Lino 100 Grain Mill",
+    "square_item_id": "G2HWBTED4EZSLIEEEJGYBYFM",
+    "square_variation_id": "PGAPAXT4FIATZZEX5J3WMH6I",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69219,
+    "bc_variant_id": 74647,
+    "sku": "4260420630119"
+  },
+  "4260420630133": {
+    "name": "Mockmill Lino 200 Grain Mill",
+    "square_item_id": "YMEPJ4K6T45UM5WYV32RCFOA",
+    "square_variation_id": "7IQFQV5C6P6WMNKZ3NMURZAF",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69222,
+    "bc_variant_id": 74653,
+    "sku": "4260420630133"
+  },
+  "4260420630096": {
+    "name": "Mockmill Professional 200 Grain Mill",
+    "square_item_id": "GXCEEYAY26MJC2RFQ4U3PPE2",
+    "square_variation_id": "S34RRTG5XI3FCTNSRDRDR4TN",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69221,
+    "bc_variant_id": 74650,
+    "sku": "4260420630096"
+  },
+  "MM-5162-STK": {
+    "name": "Mockmill Grain Lover's Flaker",
+    "square_item_id": "EQ2Z2D7E45GAJEIMUFNND5D3",
+    "square_variation_id": "AIG4LDTFVWPFI5AVNCUOXD5U",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69215,
+    "bc_variant_id": 74635,
+    "sku": "MM-5162-STK"
+  },
+  "MM-5072-STK": {
+    "name": "Mockmill Grain Mill Attachment for Stand Mixers",
+    "square_item_id": "4DUBHFAM6YBVKSJ5GVCNSOZW",
+    "square_variation_id": "WEJITDIA3IVUT54JEWEUJWYM",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 69216,
+    "bc_variant_id": 74638,
+    "sku": "MM-5072-STK"
+  },
   "FIL20": {
     "name": "Buon Vino Mini Jet Filter",
     "square_item_id": "2357KCXQZS6BVGG27CGGOM2N",
