@@ -223,5 +223,41 @@
     "bc_product_id": 4552,
     "bc_variant_id": 9214,
     "sku": "FIL18"
+  },
+  "Y784404": {
+    "name": "Harvest Right Countertop 360 Freeze Dryer - Black",
+    "square_item_id": "KNNBC35HVRZHSVNFIO6Z46PA",
+    "square_variation_id": "NR3XTQM4NNRZH6XMLJJ6QJ5E",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 68819,
+    "bc_variant_id": 74655,
+    "sku": "Y784404"
+  },
+  "P129293": {
+    "name": "Harvest Right Countertop 360 Freeze Dryer - Sage Green",
+    "square_item_id": "MNEZJAJRBTXHOJVC6TZ4XPX5",
+    "square_variation_id": "5JZTZKYBP2ADO3ZHHX2PF5Y6",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 68819,
+    "bc_variant_id": 74656,
+    "sku": "P129293"
+  },
+  "X758411": {
+    "name": "Harvest Right Countertop 360 Freeze Dryer - Pale Blue",
+    "square_item_id": "TPER2CFNFD6GYAVAHO5WT26Q",
+    "square_variation_id": "2KQG5GTBJTH3WPETS7WR24BG",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 68819,
+    "bc_variant_id": 74657,
+    "sku": "X758411"
+  },
+  "1312962": {
+    "name": "Harvest Right Countertop 360 Freeze Dryer - Stainless",
+    "square_item_id": "7IOD6PGCR2FUXQO5HK5WUBQH",
+    "square_variation_id": "LJ6HEQXKMVTZB5VQVUO2RGB3",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 68819,
+    "bc_variant_id": 74658,
+    "sku": "1312962"
   }
 }
