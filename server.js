@@ -1588,14 +1588,28 @@ app.post('/webhooks/square-inventory', async (req, res) => {
 
   try {
     const payload = req.body;
-    // Square inventory webhook sends entity_id = catalog_object_id (variation ID)
-    const entityId = payload?.data?.id || payload?.data?.object?.inventory_counts?.[0]?.catalog_object_id;
+    // 2026-12-03: payload.data.id is the webhook EVENT's own UUID, not a catalog
+    // ID, so reading it first made every event log "not in our mapping" and
+    // left BC to the 15-minute reconciliation. The variation IDs live in
+    // data.object.inventory_counts[].catalog_object_id, and one event can carry
+    // several counts, so process each distinct variation once.
+    const counts = payload?.data?.object?.inventory_counts || [];
+    const entityIds = [...new Set(counts.map(c => c?.catalog_object_id).filter(Boolean))];
 
-    if (!entityId) {
-      console.log('Square inventory webhook: no entity ID found');
+    if (entityIds.length === 0) {
+      console.log('Square inventory webhook: no catalog_object_id in inventory_counts');
       return;
     }
 
+    for (const entityId of entityIds) {
+      await handleSquareInventoryChange(entityId);
+    }
+  } catch (e) {
+    console.error(`Error processing Square inventory webhook: ${e.message}`);
+  }
+});
+
+async function handleSquareInventoryChange(entityId) {
     // Check grain mapping first
     const grainSku = sqVariationToGrain[entityId];
     if (grainSku) {
@@ -1675,10 +1689,7 @@ app.post('/webhooks/square-inventory', async (req, res) => {
     }
 
     console.log(`Square inventory webhook: variation ${entityId} not in our mapping, skipping`);
-  } catch (e) {
-    console.error(`Error processing Square inventory webhook: ${e.message}`);
-  }
-});
+}
 
 // ── Handler 3: Full reconciliation (called by cron or manually) ─────────────
 async function fullReconciliation() {
