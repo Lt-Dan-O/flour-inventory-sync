@@ -89,22 +89,22 @@ SETUP (~20 minutes)
        SQ_ACCESS_TOKEN   = (your Square token)
        SQ_LOCATION_ID    = D7QJPMPVZME4K
        RECONCILE_MINS    = 15
-   - Deploy. Note the URL (e.g., https://flour-sync.onrender.com)
+   - Deploy. Note the URL (e.g., https://flour-inventory-sync.onrender.com)
 
 3. REGISTER WEBHOOKS
 
    After deploying, run:
 
      BC_ACCESS_TOKEN=xxx SQ_ACCESS_TOKEN=xxx \
-     WEBHOOK_URL=https://flour-sync.onrender.com \
+     WEBHOOK_URL=https://flour-inventory-sync.onrender.com \
      node register-webhook.js
 
    This registers both the BC and Square webhooks.
 
 4. TEST IT
 
-   - Health check: curl https://flour-sync.onrender.com/health
-   - Manual sync: curl https://flour-sync.onrender.com/reconcile
+   - Health check: curl https://flour-inventory-sync.onrender.com/health
+   - Manual sync: curl https://flour-inventory-sync.onrender.com/reconcile
    - Place a test order on BigCommerce, check server logs
 
 

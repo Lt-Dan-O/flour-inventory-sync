@@ -14,10 +14,10 @@ const fetch = require('node-fetch');
 const STORE_HASH     = process.env.BC_STORE_HASH || 'h1uvrm9fjd';
 const BC_TOKEN       = process.env.BC_ACCESS_TOKEN;
 const SQ_TOKEN       = process.env.SQ_ACCESS_TOKEN;
-const WEBHOOK_URL    = process.env.WEBHOOK_URL;  // e.g., https://flour-sync.onrender.com
+const WEBHOOK_URL    = process.env.WEBHOOK_URL;  // e.g., https://flour-inventory-sync.onrender.com
 
 if (!WEBHOOK_URL) {
-  console.error('ERROR: Set WEBHOOK_URL (e.g., https://flour-sync.onrender.com)');
+  console.error('ERROR: Set WEBHOOK_URL (e.g., https://flour-inventory-sync.onrender.com)');
   process.exit(1);
 }
 
