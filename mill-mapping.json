@@ -259,5 +259,68 @@
     "bc_product_id": 68819,
     "bc_variant_id": 74658,
     "sku": "1312962"
+  },
+  "854877008870": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Medium White",
+    "square_item_id": "TV3G23XPO5HY6PXPWGLKB6NK",
+    "square_variation_id": "FUPLZG35KIEKKXYRABDBLJ6Q",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74659,
+    "sku": "854877008870"
+  },
+  "854877008863": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Medium Black",
+    "square_item_id": "3LL4FWP4K4WGA6T4RGPIMYGZ",
+    "square_variation_id": "UZTHT4DXYM774AQVXEAMTWMP",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74660,
+    "sku": "854877008863"
+  },
+  "854877008887": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Medium Stainless",
+    "square_item_id": "PES5OTXUTIRNYGDOFC7HZS6X",
+    "square_variation_id": "3JZGRKW75LKAZ7VVLIIKRVGG",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74661,
+    "sku": "854877008887"
+  },
+  "854877008900": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Large White",
+    "square_item_id": "6P3YBKI2I65QLL7X5CKTQWZK",
+    "square_variation_id": "HYIBBCWMO27JTJMQQ22A4LPM",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74662,
+    "sku": "854877008900"
+  },
+  "854877008894": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Large Black",
+    "square_item_id": "3QCIJXVEZCPF2FE5G3LLJCD5",
+    "square_variation_id": "Y4NP3Y7OM2NYJPN6RIOCPK5T",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74663,
+    "sku": "854877008894"
+  },
+  "854877008917": {
+    "name": "Harvest Right Home Pro Freeze Dryer - Large Stainless",
+    "square_item_id": "AMSV2IZXIDUFG3CI7JQMTPIM",
+    "square_variation_id": "ATF6POATQGKLBMIDVMBDUASC",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74664,
+    "sku": "854877008917"
+  },
+  "854877008924": {
+    "name": "Harvest Right Home Pro Freeze Dryer - X-Large Stainless",
+    "square_item_id": "XYKCNBYJVDHJZD3XBH4JMLM4",
+    "square_variation_id": "HUMKCCINR5KPGMVXGV7BYJWD",
+    "square_location_id": "D7QJPMPVZME4K",
+    "bc_product_id": 3505,
+    "bc_variant_id": 74665,
+    "sku": "854877008924"
   }
 }
