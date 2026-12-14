@@ -1097,6 +1097,128 @@ async function getReservedUnits() {
   return reserved;
 }
 
+// ── NutriMill monthly budget ────────────────────────────────────────────────
+// NutriMill caps us at a fixed number of mills per month, wherever they go
+// (website preorders or shop stock). Each NutriMill PreOrder variant on BC is
+// set to min(per_variant_max, mills left this month). Website PreOrder units
+// are counted from BC orders; shop restock orders are recorded in a BC brand
+// metafield {"YYYY-MM": units}. If orders or the metafield can't be read,
+// nothing is written and the error is shown at GET /nutrimill/budget.
+let nutrimillBudget = null;
+try { nutrimillBudget = require('./nutrimill-budget.json'); } catch (e) { /* optional */ }
+const nutrimillPreorderIds = new Set((nutrimillBudget?.preorder_variants || []).map(v => v.variant_id));
+let nutrimillBudgetStatus = { configured: !!nutrimillBudget };
+
+function nextMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/** Budget month (YYYY-MM) an Eastern date counts toward, or null before the start date. */
+function nutrimillPeriodOf(etDate) {
+  const start = nutrimillBudget.start;
+  if (etDate < start) return null;
+  const ym = etDate.slice(0, 7);
+  // A start in mid-month rolls the rest of that month into the next month's budget.
+  if (ym === start.slice(0, 7) && !start.endsWith('-01')) return nextMonth(ym);
+  return ym;
+}
+
+function etDateOf(isoOrRfc) {
+  return new Date(isoOrRfc).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+}
+
+/** Sum NutriMill PreOrder units on website orders that count toward `period`. */
+async function countNutrimillWebsiteUnits(period) {
+  const startMonth = nutrimillBudget.start.slice(0, 7);
+  const firstDay = (period === nextMonth(startMonth) && !nutrimillBudget.start.endsWith('-01'))
+    ? nutrimillBudget.start : `${period}-01`;
+  const endDay = `${nextMonth(period)}-01`;
+  // Pad the UTC window by a day each side; each order is then filtered by its Eastern date.
+  const from = new Date(Date.parse(`${firstDay}T00:00:00Z`) - 86400000).toISOString();
+  const to = new Date(Date.parse(`${endDay}T00:00:00Z`) + 86400000).toISOString();
+  const SKIP_STATUS = new Set([0, 4, 5, 6]); // Incomplete, Refunded, Cancelled, Declined
+  let units = 0;
+  const orders = [];
+  for (let page = 1; ; page++) {
+    const res = await fetch(`${BC_API}/v2/orders?min_date_created=${encodeURIComponent(from)}&max_date_created=${encodeURIComponent(to)}&limit=250&page=${page}`, { headers: bcHeaders() });
+    if (res.status === 204) break;
+    if (!res.ok) throw new Error(`BC GET orders: ${res.status}`);
+    const list = await res.json();
+    if (!Array.isArray(list) || list.length === 0) break;
+    for (const o of list) {
+      if (SKIP_STATUS.has(o.status_id) || o.is_deleted) continue;
+      if (nutrimillPeriodOf(etDateOf(o.date_created)) !== period) continue;
+      const items = await bcGet(`/v2/orders/${o.id}/products`);
+      for (const it of items) {
+        if (nutrimillPreorderIds.has(it.variant_id)) {
+          units += it.quantity;
+          orders.push({ order: o.id, sku: it.sku, qty: it.quantity });
+        }
+      }
+    }
+    if (list.length < 250) break;
+  }
+  return { units, orders };
+}
+
+async function readNutrimillShopUnits(period) {
+  const mf = nutrimillBudget.shop_orders_metafield;
+  const r = await bcGet(`/v3/catalog/brands/${mf.brand_id}/metafields?namespace=${encodeURIComponent(mf.namespace)}&key=${encodeURIComponent(mf.key)}`);
+  const found = (r.data || [])[0];
+  if (!found) return 0;
+  const v = JSON.parse(found.value);
+  return Number.isFinite(Number(v[period])) ? Number(v[period]) : 0;
+}
+
+// Runs one at a time, in order, so a pass started by a new order always counts it.
+let nutrimillBudgetChain = Promise.resolve();
+function applyNutrimillBudget(reason) {
+  if (!nutrimillBudget) return Promise.resolve(null);
+  const run = () => runNutrimillBudget(reason);
+  const queued = nutrimillBudgetChain.then(run, run);
+  nutrimillBudgetChain = queued.catch(() => {});
+  return queued;
+}
+
+async function runNutrimillBudget(reason) {
+  {
+    const today = etDateString();
+    const period = nutrimillPeriodOf(today);
+    const status = { configured: true, reason, at: new Date().toISOString(), today, period, cap: nutrimillBudget.monthly_cap, per_variant_max: nutrimillBudget.per_variant_max };
+    try {
+      let level;
+      if (!period) {
+        level = 0;
+        status.note = `before budget start ${nutrimillBudget.start}: PreOrder held at 0`;
+      } else {
+        const web = await countNutrimillWebsiteUnits(period);
+        const shop = await readNutrimillShopUnits(period);
+        status.website_units = web.units;
+        if (web.orders.length) console.log(`[NUTRIMILL BUDGET] website PreOrder lines: ${JSON.stringify(web.orders)}`);
+        status.shop_units = shop;
+        status.used = web.units + shop;
+        status.remaining = Math.max(0, nutrimillBudget.monthly_cap - status.used);
+        level = Math.min(nutrimillBudget.per_variant_max, status.remaining);
+      }
+      status.level = level;
+      console.log(`[NUTRIMILL BUDGET] ${period || 'pre-start'}: ` +
+        (period ? `website ${status.website_units} + shop ${status.shop_units} = ${status.used}/${status.cap}, ` : '') +
+        `PreOrder level ${level} (${reason})`);
+      for (const v of nutrimillBudget.preorder_variants) {
+        await setBcVariantStock(v.product_id, v.variant_id, level);
+      }
+      status.ok = true;
+    } catch (e) {
+      status.ok = false;
+      status.error = e.message;
+      console.error(`[NUTRIMILL BUDGET] not applied, BC unchanged: ${e.message}`);
+    }
+    nutrimillBudgetStatus = status;
+    return status;
+  }
+}
+
 // ── Core: Recalculate mill BC variant from Square (or Brewmaster) ─────────
 async function recalculateMill(millSku, options = {}) {
   const entry = millMapping[millSku];
@@ -1544,6 +1666,10 @@ app.post('/webhooks/order-created', async (req, res) => {
       }
     }
 
+    if (products.some(it => nutrimillPreorderIds.has(it.variant_id))) {
+      await applyNutrimillBudget(`order #${orderId}`);
+    }
+
     if (affectedGrains.size === 0 && affectedCoffees.size === 0 && affectedMills.size === 0 && affectedBrewGrains.size === 0 && affectedHops.size === 0) {
       console.log(`  No grain/flour/coffee/mill/brew-grain/hops items in order, skipping recalculation`);
       return;
@@ -1738,6 +1864,8 @@ async function fullReconciliation() {
     const hopsVariationIds = Object.values(hopsMapping).map(h => h.square_variation_id).filter(Boolean);
     const allVariationIds = [...grainVariationIds, ...coffeeVariationIds, ...millVariationIds, ...brewGrainVariationIds, ...brewGrainBagVariationIds, ...hopsVariationIds];
     const bulkCounts = await bulkFetchSquareCounts(allVariationIds);
+
+    await applyNutrimillBudget('reconciliation');
 
     let processed = 0;
     let errors = 0;
@@ -2501,6 +2629,10 @@ app.get('/api/brewing-grain-mapping', (req, res) => {
 });
 
 // ── Health check ────────────────────────────────────────────────────────────
+app.get('/nutrimill/budget', (req, res) => {
+  res.json(nutrimillBudgetStatus);
+});
+
 app.get('/health', (req, res) => {
   const flourCount = Object.values(bcVariantToGrain).filter(v => v.type === 'flour').length;
   const grainCount = Object.values(bcVariantToGrain).filter(v => v.type === 'grain').length;
