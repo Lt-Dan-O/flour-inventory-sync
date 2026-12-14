@@ -486,6 +486,16 @@ const brewmasterOrders = [];
 app.locals.brewmasterSources = brewmasterSources;
 app.locals.brewmasterOrders = brewmasterOrders;
 
+/** Today's date in Eastern Time as YYYY-MM-DD */
+function etDateString() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+}
+
+/** A mapping entry with "hold_until": "YYYY-MM-DD" is held at 0 on BC before that Eastern date. */
+function isOnHold(entry) {
+  return typeof entry?.hold_until === 'string' && etDateString() < entry.hold_until;
+}
+
 /** Today's date in Eastern Time, as days since epoch */
 function etDayNumber() {
   const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-').map(Number);
@@ -1130,15 +1140,23 @@ async function recalculateMill(millSku, options = {}) {
     brewmasterSources.delete(millSku);
   }
 
+  // 3b. Temporary hold: keep BC at 0 until the entry's hold_until date, then
+  //     sync from Square/Brewmaster again with no other change needed.
+  const held = isOnHold(entry);
+  const bcLevel = held ? 0 : availableUnits;
+  if (held) {
+    console.log(`  [MILL: ${entry.name}] on hold until ${entry.hold_until} → BC 0 (would be ${availableUnits})`);
+  }
+
   // 4. Set BC variant stock (1:1 sync) — only log success if the PUT actually succeeds.
   try {
-    await setBcVariantStock(entry.bc_product_id, entry.bc_variant_id, availableUnits);
-    console.log(`  [MILL: ${entry.name}] BC updated: ${availableUnits}`);
+    await setBcVariantStock(entry.bc_product_id, entry.bc_variant_id, bcLevel);
+    console.log(`  [MILL: ${entry.name}] BC updated: ${bcLevel}`);
   } catch (e) {
     console.error(`    ERROR setting mill (vid ${entry.bc_variant_id}): ${e.message}`);
-    console.error(`  [MILL: ${entry.name}] BC NOT updated (target was ${availableUnits})`);
+    console.error(`  [MILL: ${entry.name}] BC NOT updated (target was ${bcLevel})`);
   }
-  return { source, target: availableUnits, brewmaster: bm };
+  return { source, target: bcLevel, brewmaster: bm, held };
 }
 
 /** Fetch all pending/unshipped BC orders and sum reserved oz per hops SKU */
