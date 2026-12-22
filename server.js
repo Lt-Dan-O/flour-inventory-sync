@@ -155,6 +155,32 @@ const recentBagWebhooks = new Map();
 const recentOrderWebhooks = new Map();
 const ORDER_DEDUP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
+// Orders BigCommerce has created but nobody has paid for yet (orderId → {since, tries, next}).
+// The order-created webhook fires for declined and unfinished checkouts too, and a real
+// order also looks Incomplete for its first 1-12 seconds. So an unpaid order is not
+// deducted and not dropped: it waits here and is deducted once it is really placed.
+// See incidents 2026-12-12 to 12-20: declined #11122, #11132, #11164 took mills off the shelf.
+const waitingOrders = new Map();
+const WAITING_DELAYS_S = [5, 15, 30, 60, 120, 300, 600]; // after that, every 15 minutes
+const WAITING_MAX_MS = 7 * 24 * 60 * 60 * 1000;          // give up after 7 days
+let waitingSweepRunning = false;
+const deductedOrders = new Set(); // handled since startup, so no order is deducted twice
+
+/** True once an order is a real sale: paid, or moved to a live status by BC or by staff. */
+function isPlacedOrder(order) {
+  const payment = String(order.payment_status || '').toLowerCase();
+  if ([4, 5, 6].includes(order.status_id)) return false;            // Refunded, Cancelled, Declined
+  if (order.status_id === 0) return ['captured', 'paid', 'authorized'].includes(payment); // Incomplete
+  if (isUnpaidHold(order)) return false;
+  return true; // includes orders staff moved forward by hand after a phone payment
+}
+
+/** Held in Manual Verification Required although the card was declined. */
+function isUnpaidHold(order) {
+  const payment = String(order.payment_status || '').toLowerCase();
+  return order.status_id === 12 && ['declined', 'additional action required'].includes(payment);
+}
+
 // Build static lookups from brewing-grain-mapping.json
 for (const [brewSku, entry] of Object.entries(brewGrainMapping)) {
   if (entry.square_bulk_variation_id) {
@@ -322,6 +348,7 @@ async function getReservedLbs() {
       if (!orders || !Array.isArray(orders) || orders.length === 0) break;
 
       for (const order of orders) {
+        if (isUnpaidHold(order)) continue; // declined card: nothing to set aside
         let products;
         try {
           products = await bcGet(`/v2/orders/${order.id}/products`);
@@ -874,6 +901,7 @@ async function getReservedOz() {
       if (!orders || !Array.isArray(orders) || orders.length === 0) break;
 
       for (const order of orders) {
+        if (isUnpaidHold(order)) continue; // declined card: nothing to set aside
         let products;
         try {
           products = await bcGet(`/v2/orders/${order.id}/products`);
@@ -1071,6 +1099,7 @@ async function getReservedUnits() {
       if (!orders || !Array.isArray(orders) || orders.length === 0) break;
 
       for (const order of orders) {
+        if (isUnpaidHold(order)) continue; // declined card: nothing to set aside
         let products;
         try {
           products = await bcGet(`/v2/orders/${order.id}/products`);
@@ -1299,6 +1328,7 @@ async function getReservedHopsOz() {
       if (!orders || !Array.isArray(orders) || orders.length === 0) break;
 
       for (const order of orders) {
+        if (isUnpaidHold(order)) continue; // declined card: nothing to set aside
         let products;
         try {
           products = await bcGet(`/v2/orders/${order.id}/products`);
@@ -1382,6 +1412,7 @@ async function getReservedBrewOz() {
       if (!orders || !Array.isArray(orders) || orders.length === 0) break;
 
       for (const order of orders) {
+        if (isUnpaidHold(order)) continue; // declined card: nothing to set aside
         let products;
         try {
           products = await bcGet(`/v2/orders/${order.id}/products`);
@@ -1527,25 +1558,93 @@ app.post('/webhooks/order-created', async (req, res) => {
 
     console.log(`\n=== BC Order #${orderId} created ===`);
 
-    // Determine if this order should be skipped (clearly abandoned/cancelled/declined).
-    // status_id alone is too noisy: Apple Pay / Shop Pay / etc. briefly look like
-    // Incomplete (status_id=0) during the 1-3 second payment-capture window.
-    // Real-world precedent:
-    //   - Sandra Spitaleri abandoned cart #10777 (Jun 11): status=0, payment="", is_deleted=true → skip
-    //   - Beth Goodman real sale #10788 (Jun 16): status=0 at fire time, payment captured shortly after,
-    //     is_deleted=false → must NOT skip
-    const order = await bcGet(`/v2/orders/${orderId}`);
-    const isAbandoned =
-      order.status_id === 5 ||                                                       // Cancelled
-      order.status_id === 6 ||                                                       // Declined
-      (order.status_id === 0 && (!order.payment_status || order.payment_status === '') && order.is_deleted === true);
-
-    if (isAbandoned) {
-      console.log(`[ORDER ${orderId}] Skipping — status=${order.status_id} (${order.status}), payment=${order.payment_status || '(empty)'}, deleted=${order.is_deleted}`);
-      return;
+    let placed = false;
+    try {
+      placed = await processIfPlaced(orderId);
+    } catch (e) {
+      console.error(`[ORDER ${orderId}] could not be read (${e.message}), will retry`);
     }
+    if (!placed) waitForPayment(orderId);
+  } catch (e) {
+    console.error(`Error processing BC order webhook: ${e.message}`);
+  }
+});
 
-    const products = await bcGet(`/v2/orders/${orderId}/products`);
+/** Put an order on the waiting list. `since` is when it was created, if known. */
+function waitForPayment(orderId, since = Date.now()) {
+  if (waitingOrders.has(orderId)) return;
+  waitingOrders.set(orderId, { since, tries: 0, next: Date.now() + WAITING_DELAYS_S[0] * 1000 });
+}
+
+/** Deduct the order if it is a real sale. Returns false if it is not placed yet. */
+async function processIfPlaced(orderId) {
+  const order = await bcGet(`/v2/orders/${orderId}`);
+  if (!isPlacedOrder(order)) {
+    if (!waitingOrders.has(orderId)) {
+      console.log(`[ORDER ${orderId}] Not deducting: status=${order.status_id} (${order.status}), payment=${order.payment_status || '(empty)'}. Waiting for payment.`);
+    }
+    return false;
+  }
+  const products = await bcGet(`/v2/orders/${orderId}/products`);
+  // Claim the order before the first deduction: a second notice, a re-check running at the
+  // same moment, or a failure part-way can never deduct it twice.
+  waitingOrders.delete(orderId);
+  if (deductedOrders.has(orderId)) return true;
+  deductedOrders.add(orderId);
+  await deductOrder(orderId, products);
+  return true;
+}
+
+/** Re-check the waiting orders that are due. Runs every 5 seconds, one pass at a time. */
+async function checkWaitingOrders() {
+  if (waitingSweepRunning) return;
+  waitingSweepRunning = true;
+  try {
+    for (const [orderId, w] of [...waitingOrders]) {
+      if (w.next > Date.now()) continue;
+      if (Date.now() - w.since > WAITING_MAX_MS) {
+        waitingOrders.delete(orderId);
+        console.log(`[ORDER ${orderId}] Never paid in 7 days, no longer checking`);
+        continue;
+      }
+      w.tries++;
+      w.next = Date.now() + (WAITING_DELAYS_S[w.tries] || 900) * 1000;
+      try {
+        if (await processIfPlaced(orderId)) console.log(`[ORDER ${orderId}] Paid after waiting, stock deducted`);
+      } catch (e) {
+        console.error(`[ORDER ${orderId}] re-check failed: ${e.message}`);
+      }
+    }
+  } finally {
+    waitingSweepRunning = false;
+  }
+}
+
+/** The list lives in memory, so after a restart rebuild it from the last 7 days of orders. */
+async function reloadWaitingOrders() {
+  const from = new Date(Date.now() - WAITING_MAX_MS).toISOString();
+  try {
+    for (let page = 1; ; page++) {
+      const res = await fetch(`${BC_API}/v2/orders?min_date_created=${encodeURIComponent(from)}&limit=250&page=${page}`, { headers: bcHeaders() });
+      if (res.status === 204) break;
+      if (!res.ok) throw new Error(`BC GET orders: ${res.status}`);
+      const list = await res.json();
+      for (const o of list) {
+        // Only orders that were never paid: a paid order that was cancelled was already deducted.
+        const neverPaid = o.status_id === 0 || ['declined', 'additional action required'].includes(String(o.payment_status || '').toLowerCase());
+        if (neverPaid && !isPlacedOrder(o)) waitForPayment(o.id, Date.parse(o.date_created) || Date.now());
+      }
+      if (list.length < 250) break;
+    }
+    console.log(`   Unpaid orders being watched: ${waitingOrders.size}`);
+  } catch (e) {
+    console.error(`   Could not rebuild the unpaid-order list: ${e.message}`);
+  }
+}
+
+/** Deduct a placed order's items from Square, then refresh BC stock for them. */
+async function deductOrder(orderId, products) {
+  try {
     const affectedGrains = new Set();
     const affectedCoffees = new Set();
     const affectedMills = new Set();
@@ -1722,9 +1821,9 @@ app.post('/webhooks/order-created', async (req, res) => {
 
     console.log(`=== Order #${orderId} processing complete ===\n`);
   } catch (e) {
-    console.error(`Error processing BC order webhook: ${e.message}`);
+    console.error(`Error processing BC order #${orderId}: ${e.message}`);
   }
-});
+}
 
 // ── Handler 2: Square inventory webhook ─────────────────────────────────────
 app.post('/webhooks/square-inventory', async (req, res) => {
@@ -2758,6 +2857,10 @@ app.listen(PORT, async () => {
   console.log(`   BC brewing grain variant lookups: ${Object.keys(bcVariantToBrewGrain).length}`);
   console.log(`   Brewing grain bag variants (for bag-to-bulk): ${Object.keys(sqBagVariationToBrewGrain).length}`);
   console.log(`   BC hops variant lookups: ${Object.keys(bcVariantToHops).length}`);
+
+  // Watch unpaid orders until they are paid or expire
+  await reloadWaitingOrders();
+  setInterval(checkWaitingOrders, 5000);
 
   // Schedule recurring reconciliation
   if (RECONCILE_MINS > 0) {
